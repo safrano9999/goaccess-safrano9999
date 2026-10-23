@@ -22,7 +22,7 @@ ASSETS = Path(__file__).resolve().parents[1] / 'assets'
 
 def atomic(path, content):
     path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile('w', dir=path.parent, delete=False) as stream:
+    with tempfile.NamedTemporaryFile('wb' if isinstance(content, bytes) else 'w', dir=path.parent, delete=False) as stream:
         temporary = Path(stream.name)
         try:
             stream.write(content)
@@ -157,7 +157,7 @@ def render_site(site, values, data, geo=None, force=False):
                 result = subprocess.run(command, capture_output=True, timeout=300)
                 if result.returncode:
                     raise RuntimeError('GoAccess report generation failed (exit ' + str(result.returncode) + ')')
-                atomic(report / 'index.html', result_path.read_text())
+                atomic(report / 'index.html', result_path.read_bytes())
             else:
                 atomic(report / 'index.html', '<!doctype html><html lang="en"><meta charset="utf-8">'
                        '<meta name="viewport" content="width=device-width,initial-scale=1">'

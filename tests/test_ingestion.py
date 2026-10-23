@@ -1,12 +1,14 @@
 from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from goaccess_custom.cloudflare import Journal, normalize
 from goaccess_custom.config import load
 from goaccess_custom.reports import records, request_kind, visitor
+from goaccess_custom import reports
 
 NOW = datetime(2026, 10, 23, 16, tzinfo=timezone.utc)
 
@@ -99,3 +101,20 @@ def test_caddy_and_cloudflare_history_are_combined_without_double_counting(tmp_p
     assert len(list(records(site,tmp_path)))==2
     result=visitor(row,'mcp',None)
     assert result['country']=='AT' and 'Safari' in result['browser'] and 'iOS' in result['os']
+
+
+def test_native_html_is_published_without_a_unicode_roundtrip(tmp_path, monkeypatch):
+    raw=normalize(event(),['example.test'],NOW-timedelta(hours=24),NOW)
+    log=tmp_path/'legacy.json'
+    raw['source']='caddy'
+    log.write_text(json.dumps(raw)+'\n')
+    values,sites,data=load({'SITE_NAME':'Example','SITE_ID':'example',
+                          'SITE_CADDY_LOGS':str(log),'GOACCESS_DATA_DIR':str(tmp_path/'data')})
+    html=b'<!doctype html><html><body>Native report: \xc0</body></html>'
+    def run(command, **kwargs):
+        target=next(part.split('=',1)[1] for part in command if part.startswith('--output='))
+        Path(target).write_bytes(html)
+        return SimpleNamespace(returncode=0)
+    monkeypatch.setattr(reports.subprocess,'run',run)
+    reports.render(values,sites,data)
+    assert (data/'report/index.html').read_bytes()==html
