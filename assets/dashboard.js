@@ -1,10 +1,5 @@
 // Private per-site details alongside GoAccess' native panels.
 (() => {
-  const favicon = document.querySelector('link[rel~="icon"]') || document.createElement('link');
-  favicon.rel = 'icon';
-  favicon.type = 'image/svg+xml';
-  favicon.href = '/assets/goaccess.svg';
-  document.head.append(favicon);
   const node = (tag, text = '', cls = '') => {
     const value = document.createElement(tag);
     value.textContent = text;

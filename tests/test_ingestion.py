@@ -110,11 +110,15 @@ def test_native_html_is_published_without_a_unicode_roundtrip(tmp_path, monkeypa
     log.write_text(json.dumps(raw)+'\n')
     values,sites,data=load({'SITE_NAME':'Example','SITE_ID':'example',
                           'SITE_CADDY_LOGS':str(log),'GOACCESS_DATA_DIR':str(tmp_path/'data')})
-    html=b'<!doctype html><html><body>Native report: \xc0</body></html>'
+    html=b'<!doctype html><html><head><link rel="icon" href="data:old"></head><body>Native report: \xc0</body></html>'
     def run(command, **kwargs):
         target=next(part.split('=',1)[1] for part in command if part.startswith('--output='))
         Path(target).write_bytes(html)
         return SimpleNamespace(returncode=0)
     monkeypatch.setattr(reports.subprocess,'run',run)
     reports.render(values,sites,data)
-    assert (data/'report/index.html').read_bytes()==html
+    result=(data/'report/index.html').read_bytes()
+    assert result==reports.add_favicon(html)
+    assert b'Native report: \xc0' in result
+    assert b'data:old' not in result
+    assert result.count(b'href="/assets/goaccess.svg"')==1

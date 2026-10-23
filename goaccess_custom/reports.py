@@ -7,6 +7,7 @@ import hashlib
 import heapq
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -18,6 +19,12 @@ from .config import csv, enabled
 
 LOG_FORMAT = '{"ts":"%x.%^","request":{"client_ip":"%h","proto":"%H","method":"%m","host":"%v","uri":"%U"},"user_agent":"%u","referer":"%R","duration":"%T","size":"%b","status":"%s"}'
 ASSETS = Path(__file__).resolve().parents[1] / 'assets'
+
+
+def add_favicon(html):
+    html = re.sub(rb'\s*<link\b(?=[^>]*\brel\s*=\s*[\x22\x27](?:shortcut\s+)?icon[\x22\x27])[^>]*>', b'', html, flags=re.I)
+    icon = b'\n<link rel="icon" type="image/svg+xml" href="/assets/goaccess.svg">'
+    return re.sub(rb'(<head\b[^>]*>)', lambda match: match[0] + icon, html, count=1, flags=re.I)
 
 
 def atomic(path, content):
@@ -157,12 +164,12 @@ def render_site(site, values, data, geo=None, force=False):
                 result = subprocess.run(command, capture_output=True, timeout=300)
                 if result.returncode:
                     raise RuntimeError('GoAccess report generation failed (exit ' + str(result.returncode) + ')')
-                atomic(report / 'index.html', result_path.read_bytes())
+                atomic(report / 'index.html', add_favicon(result_path.read_bytes()))
             else:
-                atomic(report / 'index.html', '<!doctype html><html lang="en"><meta charset="utf-8">'
-                       '<meta name="viewport" content="width=device-width,initial-scale=1">'
-                       '<title>GoAccess</title><h1>No traffic recorded yet</h1>'
-                       '<div id="panels"></div><script src="/assets/dashboard.js"></script></html>')
+                atomic(report / 'index.html', add_favicon(b'<!doctype html><html lang="en"><head><meta charset="utf-8">'
+                       b'<meta name="viewport" content="width=device-width,initial-scale=1">'
+                       b'<title>GoAccess</title></head><body><h1>No traffic recorded yet</h1>'
+                       b'<div id="panels"></div><script src="/assets/dashboard.js"></script></body></html>'))
             archive_next = report / 'caddy-access-log.next'
             shutil.copyfile(archive, archive_next)
             archive_next.chmod(0o644)
