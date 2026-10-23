@@ -1,0 +1,5 @@
+httpx==0.28.1
+python-dotenv==1.2.4
+maxminddb==3.2.0
+user-agents==2.2.0
+certifi==2026.10.19

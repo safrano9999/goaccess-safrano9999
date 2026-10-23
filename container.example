@@ -1,0 +1,13 @@
+#container-command: image
+IMAGE=ghcr.io/safrano9999/goaccess-safrano9999:latest
+#default-preset: goaccess-safrano9999
+CONTAINER_NAME=goaccess-safrano9999
+# Blank for access only through a Podman network and reverse proxy.
+#container-port: GOACCESS_PUBLISH_PORT 8080
+GOACCESS_PUBLISH_PORT=
+#default-preset: ${CONTAINER_NAME}-data:/data:z
+GOACCESS_VOLUMES=${CONTAINER_NAME}-data:/data:z
+# Caddy and GeoIP directories can be added as read-only bind mounts here.
+#repeat-group: ADDITIONAL_LINE suffix02 ADDITIONAL_LINE
+#repeat-freeform: ADDITIONAL_LINE
+ADDITIONAL_LINE=Pull=never

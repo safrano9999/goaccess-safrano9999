@@ -1,0 +1,12 @@
+.env
+config.conf
+*.container
+!deploy/*.container
+!*.example
+docker-compose.yml
+data/
+__pycache__/
+*.pyc
+.pytest_cache/
+.build/
+*.log

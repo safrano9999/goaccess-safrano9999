@@ -1,0 +1,3 @@
+MAIN_SCRIPT=goaccess.py
+MAIN_ARGS=serve
+PYTHON_BIN=python3

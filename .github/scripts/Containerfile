@@ -1,0 +1,50 @@
+# syntax=docker/dockerfile:1.7
+# Source of truth: SCRIPTS/githubactions. Generated copies are overwritten.
+FROM docker.io/allinurl/goaccess@sha256:83f4cd4de54a74dbfda52f422a1a13e9573a52c46a97faa3bd626eaffb727e68 AS build
+
+ARG PYTHON_VERSION=3.15.1
+ARG PYTHON_SHA256=673ae7232d84c894729882c8257d300ef2d26523911bfd3917ec8ce7f526f99b
+ARG SOURCE_REVISION
+ARG SOURCE_REPOSITORY=https://github.com/safrano9999/goaccess-safrano9999.git
+
+RUN apk add --no-cache build-base curl git openssl-dev bzip2-dev xz-dev zlib-dev \
+      libffi-dev sqlite-dev readline-dev ncurses-dev gdbm-dev expat-dev linux-headers \
+ && curl --fail --location --retry 3 "https://www.python.org/ftp/python/${PYTHON_VERSION}/Python-${PYTHON_VERSION}.tar.xz" -o /tmp/python.tar.xz \
+ && echo "${PYTHON_SHA256}  /tmp/python.tar.xz" | sha256sum -c - \
+ && mkdir /tmp/python \
+ && tar -xJf /tmp/python.tar.xz --strip-components=1 -C /tmp/python \
+ && cd /tmp/python \
+ && ./configure --prefix=/usr/local --enable-shared --with-system-expat --with-ensurepip=install LDFLAGS='-Wl,-rpath=/usr/local/lib' \
+ && make -j2 \
+ && make install \
+ && /usr/local/bin/python3 --version \
+ && rm -rf /tmp/python /tmp/python.tar.xz
+
+# GitHub supplies a short-lived read token as a BuildKit secret. It is never
+# written into a remote URL, Git configuration, image layer or build argument.
+RUN --mount=type=secret,id=github_token,required=true \
+    test -n "$SOURCE_REVISION" \
+ && git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$(cat /run/secrets/github_token)" | base64 | tr -d '\n')" \
+      clone --quiet "$SOURCE_REPOSITORY" /opt/safrano9999/goaccess-safrano9999 \
+ && git -C /opt/safrano9999/goaccess-safrano9999 checkout --quiet --detach "$SOURCE_REVISION" \
+ && test "$(git -C /opt/safrano9999/goaccess-safrano9999 rev-parse HEAD)" = "$SOURCE_REVISION" \
+ && rm -rf /opt/safrano9999/goaccess-safrano9999/.git
+
+RUN /usr/local/bin/python3 -m pip install --no-cache-dir --upgrade pip==26.2.2 \
+ && /usr/local/bin/python3 -m pip install --no-cache-dir -r /opt/safrano9999/goaccess-safrano9999/requirements.txt
+
+FROM docker.io/allinurl/goaccess@sha256:83f4cd4de54a74dbfda52f422a1a13e9573a52c46a97faa3bd626eaffb727e68
+
+RUN apk add --no-cache ca-certificates libffi sqlite-libs bzip2-libs xz-libs readline gdbm expat tini
+COPY --from=build /usr/local/ /usr/local/
+COPY --from=build /opt/safrano9999/goaccess-safrano9999/ /opt/safrano9999/goaccess-safrano9999/
+RUN printf '#!/bin/sh\nexec /usr/local/bin/python3 /opt/safrano9999/goaccess-safrano9999/goaccess.py pull "$@"\n' > /usr/local/bin/goaccess-pull \
+ && chmod 0755 /usr/local/bin/goaccess-pull \
+ && mkdir -p /data \
+ && /usr/local/bin/python3 -c 'import sys, httpx, dotenv, maxminddb, user_agents, certifi; assert sys.version_info[:3] == (3,15,1)' \
+ && goaccess --version
+WORKDIR /opt/safrano9999/goaccess-safrano9999
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 GOACCESS_DATA_DIR=/data GOACCESS_LISTEN_HOST=0.0.0.0
+EXPOSE 8080
+ENTRYPOINT ["/sbin/tini", "--", "/usr/local/bin/python3", "/opt/safrano9999/goaccess-safrano9999/goaccess.py"]
+CMD ["serve"]

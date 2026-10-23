@@ -1,0 +1,7 @@
+.custom-traffic th, .custom-traffic td { text-align: left; vertical-align: top; }
+.custom-traffic article { padding: 12px; }
+.custom-traffic td:nth-child(5) { font-family: ui-monospace, monospace; }
+.custom-traffic .table-responsive { max-width: 100%; overflow-x: auto; }
+.custom-traffic small { display: block; padding-top: 8px; }
+.custom-traffic .gheader { padding: 8px 0; }
+[data-site-menu] { padding: 8px 12px; }
