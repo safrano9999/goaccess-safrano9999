@@ -1,0 +1,15 @@
+[Unit]
+Description=GoAccess dashboards and shared Cloudflare log ingestion
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/safrano9999/goaccess-safrano9999
+EnvironmentFile=%h/safrano9999/goaccess-safrano9999/.env
+ExecStart=/usr/bin/env python3 %h/safrano9999/goaccess-safrano9999/goaccess.py serve
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

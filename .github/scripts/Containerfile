@@ -35,7 +35,7 @@ RUN /usr/local/bin/python3 -m pip install --no-cache-dir --upgrade pip==26.2.2 \
 
 FROM docker.io/allinurl/goaccess@sha256:83f4cd4de54a74dbfda52f422a1a13e9573a52c46a97faa3bd626eaffb727e68
 
-RUN apk add --no-cache ca-certificates libffi sqlite-libs bzip2-libs xz-libs readline gdbm expat tini
+RUN apk add --no-cache ca-certificates libffi sqlite-libs libbz2 xz-libs readline gdbm expat tini
 COPY --from=build /usr/local/ /usr/local/
 COPY --from=build /opt/safrano9999/goaccess-safrano9999/ /opt/safrano9999/goaccess-safrano9999/
 RUN printf '#!/bin/sh\nexec /usr/local/bin/python3 /opt/safrano9999/goaccess-safrano9999/goaccess.py pull "$@"\n' > /usr/local/bin/goaccess-pull \
