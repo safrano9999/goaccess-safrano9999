@@ -10,6 +10,10 @@ on:
         description: Optional YYYY.MM.N; empty allocates the next monthly version
         type: string
         default: ""
+      push_latest:
+        description: Also publish the latest multi-architecture tag
+        type: boolean
+        default: true
 
 concurrency:
   group: goaccess-safrano9999-image
@@ -20,12 +24,13 @@ permissions:
   packages: write
 
 jobs:
-  build-test-publish:
+  prepare:
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 10
     env:
       IMAGE: ghcr.io/safrano9999/goaccess-safrano9999
-      DOCKER_BUILD_RECORD_UPLOAD: "false"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -34,6 +39,32 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: test "$(gh api repos/$GITHUB_REPOSITORY --jq .private)" = true
+      - name: Allocate immutable version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE_TAG: ${{ inputs.image_tag }}
+        run: echo "tag=$(python .github/scripts/resolve-image-tag.py)" >> "$GITHUB_OUTPUT"
+  build-test:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - architecture: amd64
+            runner: ubuntu-latest
+          - architecture: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      IMAGE: ghcr.io/safrano9999/goaccess-safrano9999
+      DOCKER_BUILD_RECORD_UPLOAD: "false"
+      IMAGE_TAG: ${{ needs.prepare.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.15.1"
@@ -43,47 +74,71 @@ jobs:
           python -m pytest -q tests
           node --check assets/dashboard.js
           bash -n setup.sh
-      - name: Allocate immutable version
-        id: version
-        env:
-          GH_TOKEN: ${{ github.token }}
-          IMAGE_TAG: ${{ inputs.image_tag }}
-        run: echo "tag=$(python .github/scripts/resolve-image-tag.py)" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c
       - uses: docker/login-action@af1e73f918a031802d376d3c8bbc3fe56130a9b0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-      - name: Build on GitHub runner
+      - name: Build and load ${{ matrix.architecture }} image
         uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a
         with:
           context: .
           file: .github/scripts/Containerfile
           load: true
           push: false
-          platforms: linux/amd64
+          platforms: linux/${{ matrix.architecture }}
           secrets: |
             github_token=${{ github.token }}
           build-args: |
             SOURCE_REVISION=${{ github.sha }}
-          tags: |
-            ${{ env.IMAGE }}:${{ steps.version.outputs.tag }}
-            ${{ env.IMAGE }}:latest
+          tags: ${{ env.IMAGE }}:${{ env.IMAGE_TAG }}-${{ matrix.architecture }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.version=${{ steps.version.outputs.tag }}
-      - name: Test the actual image
+            org.opencontainers.image.version=${{ env.IMAGE_TAG }}
+      - name: Test the actual ${{ matrix.architecture }} image
         env:
-          IMAGE_REF: ${{ env.IMAGE }}:${{ steps.version.outputs.tag }}
+          IMAGE_REF: ${{ env.IMAGE }}:${{ env.IMAGE_TAG }}-${{ matrix.architecture }}
         run: bash .github/scripts/smoke.sh
-      - name: Publish private image
-        env:
-          GH_TOKEN: ${{ github.token }}
-          IMAGE_TAG: ${{ steps.version.outputs.tag }}
+      - name: Publish tested architecture image
         run: |
-          docker push "$IMAGE:$IMAGE_TAG"
-          docker push "$IMAGE:latest"
+          docker push "$IMAGE:$IMAGE_TAG-${{ matrix.architecture }}"
           test "$(gh api users/safrano9999/packages/container/goaccess-safrano9999 --jq .visibility)" = private
-          echo "Private image published: $IMAGE:$IMAGE_TAG and :latest" >> "$GITHUB_STEP_SUMMARY"
+
+  publish-manifest:
+    needs: [prepare, build-test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      IMAGE: ghcr.io/safrano9999/goaccess-safrano9999
+      IMAGE_TAG: ${{ needs.prepare.outputs.tag }}
+    steps:
+      - uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c
+      - uses: docker/login-action@af1e73f918a031802d376d3c8bbc3fe56130a9b0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Publish multi-architecture manifest
+        env:
+          PUSH_LATEST: ${{ inputs.push_latest || true }}
+        run: |
+          set -euo pipefail
+          docker buildx imagetools create \
+            --tag "$IMAGE:$IMAGE_TAG" \
+            "$IMAGE:$IMAGE_TAG-amd64" \
+            "$IMAGE:$IMAGE_TAG-arm64"
+          docker buildx imagetools create \
+            --tag "$IMAGE:sha-${GITHUB_SHA:0:12}" \
+            "$IMAGE:$IMAGE_TAG-amd64" \
+            "$IMAGE:$IMAGE_TAG-arm64"
+          if [ "$PUSH_LATEST" = true ]; then
+            docker buildx imagetools create \
+              --tag "$IMAGE:latest" \
+              "$IMAGE:$IMAGE_TAG-amd64" \
+              "$IMAGE:$IMAGE_TAG-arm64"
+          fi
+          docker buildx imagetools inspect "$IMAGE:$IMAGE_TAG" --raw \
+            | jq -e '[.manifests[].platform | select(.os == "linux") | .architecture] | unique | sort == ["amd64", "arm64"]'
+          echo "Private multi-architecture image published: $IMAGE:$IMAGE_TAG" >> "$GITHUB_STEP_SUMMARY"
