@@ -102,6 +102,8 @@ jobs:
           IMAGE_REF: ${{ env.IMAGE }}:${{ env.IMAGE_TAG }}-${{ matrix.architecture }}
         run: bash .github/scripts/smoke.sh
       - name: Publish tested architecture image
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           docker push "$IMAGE:$IMAGE_TAG-${{ matrix.architecture }}"
           test "$(gh api users/safrano9999/packages/container/goaccess-safrano9999 --jq .visibility)" = private
