@@ -7,8 +7,8 @@ CONTAINER_NAME=goaccess-safrano9999
 GOACCESS_PUBLISH_PORT=
 #default-preset: ${CONTAINER_NAME}-data:/data:z
 GOACCESS_VOLUMES=${CONTAINER_NAME}-data:/data:z
-#default-preset: ./geoip:/geoip:ro,z
-GOACCESS_GEOIP_VOLUMES=./geoip:/geoip:ro,z
+#default-preset: ./geoip:/geoip:rw,z
+GOACCESS_GEOIP_VOLUMES=./geoip:/geoip:rw,z
 # Additional Caddy directories can be added as read-only bind mounts here.
 #repeat-group: ADDITIONAL_LINE suffix02 ADDITIONAL_LINE
 #repeat-freeform: ADDITIONAL_LINE

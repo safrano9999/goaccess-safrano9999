@@ -144,6 +144,8 @@ def render_site(site, values, data, geo=None, force=False):
                               for (k,m,p,s),n in routes.most_common()],
                    'country_flags': enabled(values.get('GOACCESS_COUNTRY_FLAGS', '1')),
                    'refresh_seconds': int(values.get('GOACCESS_REFRESH_SECONDS', '30'))}
+        if geo:
+            digest.update(str(geo.metadata().build_epoch).encode())
         fingerprint = digest.hexdigest()
         summary['revision'] = fingerprint
         marker = state / 'report.sha256'
@@ -185,13 +187,24 @@ def render_site(site, values, data, geo=None, force=False):
     return {'site': site['id'], 'events': count, 'report_updated': changed}
 
 
+def country_database(configured, directory):
+    fallback = Path(configured) if configured else Path(directory) / 'dbip-country-lite.mmdb'
+    if fallback.name == 'dbip-country-lite.mmdb':
+        city = fallback.with_name('GeoLite2-City.mmdb')
+        if city.is_file():
+            return city
+    return fallback if fallback.is_file() else None
+
+
 def render(values, sites, data, force=False):
     root = data / 'report'
     root.mkdir(parents=True, exist_ok=True)
     shutil.copytree(ASSETS, root / 'assets', dirs_exist_ok=True)
     json_write(root / 'sites.json', [{'name': site['name'], 'path': '/' + site['path'] + ('/' if site['path'] else '')} for site in sites])
-    geo_path = Path(values.get('GOACCESS_GEOIP_DB') or '/nonexistent')
-    geo = maxminddb.open_database(str(geo_path)) if geo_path.is_file() else None
+    geo_path = country_database(values.get('GOACCESS_GEOIP_DB'), values.get('GOACCESS_GEOIP_DIR') or '/geoip')
+    geo = maxminddb.open_database(str(geo_path)) if geo_path else None
+    if geo:
+        values = {**values, 'GOACCESS_GEOIP_DB': str(geo_path)}
     try:
         return [render_site(site, values, data, geo, force=force) for site in sites]
     finally:

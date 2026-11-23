@@ -6,6 +6,8 @@ config.conf
 docker-compose.yml
 data/
 /geoip/*.mmdb
+/geoip/.maxmind-refresh.lock
+/geoip/.GeoLite2-*.mmdb.part
 __pycache__/
 *.pyc
 .pytest_cache/

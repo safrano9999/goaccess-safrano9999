@@ -61,14 +61,38 @@ outcomes and target hits. Its expandable source table includes the UTC limits
 and line counts for each physical input, including mirrored copies.
 
 On ucore the GeoIP directory is `~/safrano9999/goaccess-safrano9999/geoip/`.
-The generated Compose and Quadlet configurations mount it read-only at
-`/geoip`. Install the licensed `GeoLite2-City.mmdb` and `GeoLite2-ASN.mmdb`
-files there, readable by the service account. The next quarter-hour run
-detects the editions and rebuilds both reports from the private ledger.
-The fallback is `geoip/dbip-country-lite.mmdb`. Its source, license,
-attribution and SHA-256 are in `geoip/SOURCE.json`. Back up the local MMDB
-files separately from Git. To recover DB-IP Country on a fresh host, restore
-the file into this directory and verify its checksum against that receipt.
+The generated Compose and Quadlet configurations mount this directory at
+`/geoip` with write access for database updates. DB-IP Country remains a
+fallback. Its source, attribution and checksum are in `geoip/SOURCE.json`.
+
+For automatic licensed downloads, set both optional entries in the existing
+private `litellm-free-goaccess.env` (`.env` links to it on ucore):
+
+```dotenv
+MAXMIND_ACCOUNT_ID=
+MAXMIND_LICENSE_KEY=
+```
+
+Use the account ID and a download license key authorized for GeoLite2 City
+and ASN. With both entries blank, the updater stays disabled. One populated
+entry produces one diagnostic at startup. On rollout, reload the generated
+units with `systemctl --user daemon-reload`. After the new image is installed,
+`systemctl --user restart litellm-free-goaccess.service` recreates the
+container and reads the current environment file.
+
+The server checks in the background on startup when due, then every 12 hours.
+It sends credentials only to the official MaxMind endpoint. It checks the
+release dates, verifies downloaded archives against MaxMind's SHA-256 files
+and opens each MMDB to check its edition and build date. After both checks
+succeed, it atomically replaces each changed file. Failures retry after an
+hour. The `.maxmind-refresh.lock` file coordinates concurrent processes and
+records the next check time. Interrupted downloads are discarded on retry.
+
+Both downloaded and manually supplied editions use `geoip/GeoLite2-City.mmdb`
+and `geoip/GeoLite2-ASN.mmdb`. The default dashboard country reader prefers
+City when present. The quarter-hour history job detects a new edition or
+release time and rebuilds both reports. Back up the MMDBs separately from
+Git. [MaxMind database download documentation](https://dev.maxmind.com/geoip/updating-databases/).
 
 The host-side recent visitors service reads the same country file. Install
 `deploy/litellm-free-recent-visitors.service.d/40-goaccess-geoip.conf` under

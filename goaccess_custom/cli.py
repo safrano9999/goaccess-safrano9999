@@ -5,6 +5,7 @@ import fcntl
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
+from pathlib import Path
 import signal
 import threading
 
@@ -58,6 +59,26 @@ class ReportsHandler(SimpleHTTPRequestHandler):
         pass
 
 
+def start_geoip_updates(values, stop):
+    account = values.get('MAXMIND_ACCOUNT_ID', '').strip()
+    key = values.get('MAXMIND_LICENSE_KEY', '').strip()
+    if not (account and key):
+        if account or key:
+            print('GeoLite2 refresh needs both account ID and license key', flush=True)
+        return
+    # ucore also mounts this CLI into its previous image during rollout.
+    try:
+        from .maxmind_update import run
+    except ModuleNotFoundError as exc:
+        if exc.name != __package__ + '.maxmind_update':
+            raise
+        print('GeoLite2 refresh requires the updated GoAccess image', flush=True)
+        return
+    directory = Path(values.get('GOACCESS_GEOIP_DIR') or '/geoip')
+    threading.Thread(target=run, args=(directory, account, key, stop),
+                     name='geoip-refresh', daemon=True).start()
+
+
 def serve(values, sites, data):
     with operation(data):
         render(values, sites, data)
@@ -66,6 +87,7 @@ def serve(values, sites, data):
                                 partial(ReportsHandler, directory=str(data / 'report')))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     stop = threading.Event()
+    start_geoip_updates(values, stop)
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: stop.set())
     print(json.dumps({'status': 'ready', 'sites': [s['id'] for s in sites]}), flush=True)
