@@ -230,8 +230,10 @@ def generate(con, cfg, volume, private, excludes, geo, rebuild=False):
     total, start, end = con.execute('SELECT count(*),min(ts),max(ts) FROM events WHERE included=1').fetchone()
     current = private / 'current'
     old = json.loads((current / 'metrics.json').read_text()) if current.exists() else {}
-    policy = hashlib.sha256(Path(__file__).read_bytes() + json.dumps([excludes, geo, cfg['targets'], cfg.get('monitor_agents', []),
-        [(n,(Path(cfg['geo_dir']).expanduser()/n).stat().st_mtime_ns) for n in geo]]).encode()).hexdigest()
+    geo_dir = Path(cfg['geo_dir']).expanduser().resolve()
+    geo_files = [(str(geo_dir / name), (geo_dir / name).stat().st_mtime_ns) for name in geo]
+    settings = [excludes, geo_files, cfg['targets'], cfg.get('monitor_agents', [])]
+    policy = hashlib.sha256(Path(__file__).read_bytes() + json.dumps(settings).encode()).hexdigest()
     compatible = not rebuild and old.get('policy') == policy
     stage = Path(tempfile.mkdtemp(prefix='gen-', dir=private))
     try:

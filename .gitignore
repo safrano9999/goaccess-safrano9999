@@ -5,6 +5,7 @@ config.conf
 !*.example
 docker-compose.yml
 data/
+/geoip/*.mmdb
 __pycache__/
 *.pyc
 .pytest_cache/

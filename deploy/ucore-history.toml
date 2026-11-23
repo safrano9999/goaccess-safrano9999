@@ -8,6 +8,6 @@ ssh_key = "~/.ssh/litellm-free-oracle_ed25519"
 oracle_runtime = "/home/ubuntu/saas/deploy/oracle/runtime"
 oracle_proxy_network = "10.89.0.0/24"
 ignored_ips = "~/litellm-free/update/host-config/ignored-visitor-ips.txt"
-geo_dir = "~/.local/share/litellm-free-goaccess/geoip"
+geo_dir = "~/safrano9999/goaccess-safrano9999/geoip"
 targets = ["/v1/models", "/llms.txt", "/static/plattform/canonical.js"]
 monitor_agents = ["F24Sales-deploy-verification/1.0"]

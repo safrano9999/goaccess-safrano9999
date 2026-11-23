@@ -7,7 +7,7 @@ Wants=network-online.target
 Type=simple
 WorkingDirectory=%h/safrano9999/goaccess-safrano9999
 EnvironmentFile=%h/safrano9999/goaccess-safrano9999/.env
-ExecStart=/usr/bin/env python3 %h/safrano9999/goaccess-safrano9999/goaccess.py serve
+ExecStart=/usr/bin/env GOACCESS_GEOIP_DB=%h/safrano9999/goaccess-safrano9999/geoip/dbip-country-lite.mmdb python3 %h/safrano9999/goaccess-safrano9999/goaccess.py serve
 Restart=on-failure
 RestartSec=5
 

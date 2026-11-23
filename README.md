@@ -60,9 +60,20 @@ observations separately, with their time coverage, response statuses, cache
 outcomes and target hits. Its expandable source table includes the UTC limits
 and line counts for each physical input, including mirrored copies.
 
-GoAccess uses installed `GeoLite2-City.mmdb` and `GeoLite2-ASN.mmdb` in the
-configured read-only geo directory when available. The country-only fallback
-is DB-IP Lite. Cloudflare's observed ClientASN is available for its own records.
+On ucore the GeoIP directory is `~/safrano9999/goaccess-safrano9999/geoip/`.
+The generated Compose and Quadlet configurations mount it read-only at
+`/geoip`. Install the licensed `GeoLite2-City.mmdb` and `GeoLite2-ASN.mmdb`
+files there, readable by the service account. The next quarter-hour run
+detects the editions and rebuilds both reports from the private ledger.
+The fallback is `geoip/dbip-country-lite.mmdb`. Its source, license,
+attribution and SHA-256 are in `geoip/SOURCE.json`. Back up the local MMDB
+files separately from Git. To recover DB-IP Country on a fresh host, restore
+the file into this directory and verify its checksum against that receipt.
+
+The host-side recent visitors service reads the same country file. Install
+`deploy/litellm-free-recent-visitors.service.d/40-goaccess-geoip.conf` under
+the matching user systemd drop-in directory and run `systemctl --user
+daemon-reload`. Cloudflare's observed ClientASN is available for its own records.
 Referrer queries removed by upstream logging cannot supply search keyphrases.
 
 After a deployment, use the actual UTC completion timestamp. From this
