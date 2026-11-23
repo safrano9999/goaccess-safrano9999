@@ -1,0 +1,13 @@
+site = "f24-sales"
+title = "F24 Sales"
+container = "litellm-free-goaccess"
+volume = "goaccess-safrano9999-data"
+local_logs = "~/.local/share/litellm-free-goaccess/logs"
+ssh_host = "ubuntu@100.124.188.88"
+ssh_key = "~/.ssh/litellm-free-oracle_ed25519"
+oracle_runtime = "/home/ubuntu/saas/deploy/oracle/runtime"
+oracle_proxy_network = "10.89.0.0/24"
+ignored_ips = "~/litellm-free/update/host-config/ignored-visitor-ips.txt"
+geo_dir = "~/.local/share/litellm-free-goaccess/geoip"
+targets = ["/v1/models", "/llms.txt", "/static/plattform/canonical.js"]
+monitor_agents = ["F24Sales-deploy-verification/1.0"]

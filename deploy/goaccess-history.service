@@ -1,0 +1,10 @@
+[Unit]
+Description=Import retained F24 traffic and regenerate both GoAccess reports
+After=litellm-free-goaccess.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/safrano9999/goaccess-safrano9999
+ExecStart=/usr/bin/python3 history.py deploy/ucore-history.toml
+TimeoutStartSec=20min
+UMask=0077

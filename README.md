@@ -29,3 +29,58 @@ podman exec litellm-free-goaccess goaccess-pull
 Logs, deduplication state and generated reports belong in one named volume at `/data`. Mount historical Caddy logs and optional GeoIP files read-only. Copy existing Cloudflare journals and their state into each site's data directory before switching the container. The JSON log is authoritative; its derived index recovers after a filesystem or volume copy.
 
 The host Oneshot in `deploy/` invokes the running container using `podman exec`; it can be triggered by the existing post-scan chain. Configuration examples are provided for the shared setup flow. Image references use `ghcr.io/safrano9999/goaccess-safrano9999:latest`; successful builds also receive an immutable `YYYY.MM.N` tag. Pull exclusively through Smart1.
+
+## Full-history reports on ucore
+
+The dashboard root and `/report-all.html` show the full primary history.
+`/report-humans.html` excludes GoAccess crawlers, the listed AI agents, all
+404 responses, configured owner addresses, and recognized monitoring agents
+and health paths. The WebUI acceptance agent `F24Sales-deploy-verification/1.0`
+appears only in the all-traffic report. These are filtered requests and daily GoAccess unique
+visitors. They do not establish a person's identity. The existing site switcher
+and recent-visitor dashboard are available at `/index.html`.
+
+The host timer invokes `history.py deploy/ucore-history.toml` every quarter
+hour. It uses the existing GoAccess executable in the running container.
+The named data volume holds the private SQLite ledger, Oracle mirror, and
+separate GoAccess databases for the two reports. A source checkpoint and its
+complete records commit together. Gzip and renamed files are deduplicated using
+event identities. A staged generation restores the previous databases, parses
+the newly committed events, persists both databases, and switches a single
+pointer after both reports and their high-water mark are durable. Changed
+filter or geolocation configuration causes a rebuild from the ledger. Back up
+the named volume, including the private history directory.
+
+The Oracle cutover receipt supplies the last timestamp measured at the
+Cloudflare edge. The primary timeline counts the site's edge journal through
+that timestamp, then its Caddy origin requests. Direct Caddy observations are
+retained across the cutover. The Worker usually assigns a new Ray ID on its
+origin leg. The all-traffic report therefore displays post-cutover edge
+observations separately, with their time coverage, response statuses, cache
+outcomes and target hits. Its expandable source table includes the UTC limits
+and line counts for each physical input, including mirrored copies.
+
+GoAccess uses installed `GeoLite2-City.mmdb` and `GeoLite2-ASN.mmdb` in the
+configured read-only geo directory when available. The country-only fallback
+is DB-IP Lite. Cloudflare's observed ClientASN is available for its own records.
+Referrer queries removed by upstream logging cannot supply search keyphrases.
+
+After a deployment, use the actual UTC completion timestamp. From this
+repository, the following commands run the regular job immediately, check its
+result and count responses after the deployment for an exact query-free path.
+The last command can be repeated with `--layer edge` for the separate
+Cloudflare measurement and with additional `--path` arguments.
+
+```sh
+systemctl --user start goaccess-history.service
+systemctl --user show goaccess-history.service -p Result -p ExecMainStatus
+systemctl --user list-timers goaccess-history.timer
+python3 history.py deploy/ucore-history.toml --since "$DEPLOYED_AT_UTC" \
+  --host www.f24-sales.com --path /static/plattform/canonical.js
+```
+
+The result includes publication and event times. A target with zero hits had
+no observed requests in that window. On a new host, install the two user units
+from `deploy/` and the Quadlet drop-in under the matching container's
+`.container.d` directory. Reload the user manager, activate the GoAccess
+service with the drop-in, then enable `goaccess-history.timer` with `--now`.

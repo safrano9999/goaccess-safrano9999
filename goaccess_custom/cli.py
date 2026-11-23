@@ -44,6 +44,8 @@ def pull(values, sites, data):
 
 
 class ReportsHandler(SimpleHTTPRequestHandler):
+    index_pages = ('report-all.html', 'index.html', 'index.htm')
+
     def list_directory(self, path):
         self.send_error(404)
 
