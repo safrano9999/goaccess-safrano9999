@@ -13,10 +13,18 @@ for index,path in enumerate(('/', '/mcp', '/api/calculate', '/graphql')):
               'status':200,'size':100,'duration':0.01,'user_agent':'Mozilla/5.0 Firefox/131.0','referer':'-'})
 (root/'logs/access.json').write_text(''.join(json.dumps(row)+'\n' for row in rows))
 PY
+cat > "$fixture/sites.env" <<'ENV'
+SITE_NAME=Example
+SITE_ID=example
+SITE_CADDY_LOGS=/legacy/access.json
+SITE_NAME_02=Other
+SITE_ID_02=other
+SITE_REPORT_PATH_02=other
+GOACCESS_REPORT_TITLE="Smoke & Check || Other"
+ENV
 docker run -d --name goaccess-smoke -p 127.0.0.1:18080:8080 \
   -v "$fixture/logs:/legacy:ro" -v "$fixture/data:/data" \
-  -e SITE_NAME=Example -e SITE_ID=example -e SITE_CADDY_LOGS=/legacy/access.json \
-  -e SITE_NAME_02=Other -e SITE_ID_02=other -e SITE_REPORT_PATH_02=other \
+  -v "$fixture/sites.env:/etc/goaccess/sites.env:ro" -e GOACCESS_ENV_FILE=/etc/goaccess/sites.env \
   "$IMAGE_REF"
 trap 'docker logs goaccess-smoke; docker rm -f goaccess-smoke' EXIT
 for attempt in {1..30}; do
@@ -33,6 +41,9 @@ assert 'Firefox' in d['visitors'][0]['browser']
 PY
 curl --fail --silent http://127.0.0.1:18080/ -o "$fixture/index.html"
 grep -q '/assets/dashboard.js' "$fixture/index.html"
+grep -Fq '<title>Smoke &amp; Check || Other</title>' "$fixture/index.html"
+curl --fail --silent --head http://127.0.0.1:18080/ | tr -d '\r' | grep -Fi "Content-Length: $(wc -c < "$fixture/index.html")"
+docker exec goaccess-smoke python3 -c 'from pathlib import Path; assert {p.name for p in Path.cwd().iterdir()} == {"assets", "goaccess_custom", "goaccess.py"}'
 curl --fail --silent http://127.0.0.1:18080/other/ > /dev/null
 curl --fail --silent http://127.0.0.1:18080/sites.json > /dev/null
 curl --fail --silent http://127.0.0.1:18080/assets/dashboard.js > /dev/null

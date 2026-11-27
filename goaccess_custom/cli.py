@@ -1,6 +1,10 @@
 """The host and container share these commands; only the host schedules pulls."""
 import argparse
 from contextlib import contextmanager
+from html import escape
+import os
+import re
+from urllib.parse import urlsplit
 import fcntl
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -47,6 +51,48 @@ def pull(values, sites, data):
 class ReportsHandler(SimpleHTTPRequestHandler):
     index_pages = ('report-all.html', 'index.html', 'index.htm')
 
+    def __init__(self, *args, report_title='', **kwargs):
+        self.report_title = report_title
+        self.report_prefix = b''
+        super().__init__(*args, **kwargs)
+
+    def send_head(self):
+        # The landing page can be an independently generated history report.
+        # Replace only its HTML title and stream the rest of the original file.
+        self.report_prefix = b''
+        if self.report_title and urlsplit(self.path).path == '/':
+            for index in self.index_pages:
+                path = Path(self.directory) / index
+                try:
+                    source = path.open('rb')
+                except FileNotFoundError:
+                    continue
+                try:
+                    prefix = source.read(65536)
+                    title = escape(self.report_title).encode('utf-8')
+                    updated, count = re.subn(br'<title>[^<]*</title>',
+                                             lambda _: b'<title>' + title + b'</title>',
+                                             prefix, count=1, flags=re.IGNORECASE)
+                    if count:
+                        size = os.fstat(source.fileno()).st_size + len(updated) - len(prefix)
+                        self.send_response(200)
+                        self.send_header('Content-Type', 'text/html; charset=utf-8')
+                        self.send_header('Content-Length', str(size))
+                        self.end_headers()
+                        self.report_prefix = updated
+                        return source
+                except BaseException:
+                    source.close()
+                    raise
+                source.close()
+                break
+        return super().send_head()
+
+    def copyfile(self, source, outputfile):
+        if self.report_prefix:
+            outputfile.write(self.report_prefix)
+        super().copyfile(source, outputfile)
+
     def list_directory(self, path):
         self.send_error(404)
 
@@ -84,7 +130,8 @@ def serve(values, sites, data):
         render(values, sites, data)
     server = ThreadingHTTPServer((values.get('GOACCESS_LISTEN_HOST', '127.0.0.1'),
                                  int(values.get('GOACCESS_LISTEN_PORT', '8080'))),
-                                partial(ReportsHandler, directory=str(data / 'report')))
+                                partial(ReportsHandler, directory=str(data / 'report'),
+                                             report_title=values.get('GOACCESS_REPORT_TITLE', '').strip()))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     stop = threading.Event()
     start_geoip_updates(values, stop)

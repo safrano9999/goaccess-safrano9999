@@ -4,6 +4,16 @@ GoAccess with one shared Cloudflare log puller, read-only Caddy history and a da
 
 The final image keeps the official, pinned `allinurl/goaccess` base. GoAccess 1.12, Python 3.15.1 and the additional libraries are installed and tested by GitHub Actions. The Containerfile clones this repository at the exact build commit. Both this repository and its GHCR package are private.
 
+## Site configuration and landing page title
+
+Mount your private dotenv file read-only at `/etc/goaccess/sites.env` and set
+`GOACCESS_ENV_FILE=/etc/goaccess/sites.env`. The application reads that file
+when it starts. Put the numbered `SITE_*` groups and an optional
+`GOACCESS_REPORT_TITLE` in it. The title is the exact HTML title served at
+`/`, including when a historical report supplies the landing page. A blank
+title preserves the generated report title. After editing the file, recreate
+the container to reload it. Keep the data volume mounted at `/data`.
+
 ## Configure
 
 Run `./setup.sh`. The shared `config.sh` is hardlinked to its SOT under `../SCRIPTS/safrano9999/config/` when available. Configure Cloudflare once, then add sites with its existing **new / next / skip** workflow. Numbered groups use `SITE_NAME`, `SITE_NAME_02`, and so on.

@@ -16,8 +16,17 @@ def enabled(value):
 
 
 def load(env=None):
-    values = ({**dotenv_values(os.environ.get('GOACCESS_ENV_FILE', '.env'), interpolate=False),
-               **os.environ} if env is None else dict(env))
+    values = dict(os.environ if env is None else env)
+    if env is None:
+        filename = values.get('GOACCESS_ENV_FILE')
+        if filename:
+            with Path(filename).open(encoding='utf-8') as stream:
+                mounted = dotenv_values(stream=stream, interpolate=False)
+            # The mounted file owns site definitions, including removals.
+            values = {k: v for k, v in values.items() if not k.startswith('SITE_')}
+            values.update(mounted)
+        else:
+            values = {**dotenv_values('.env', interpolate=False), **values}
     values = {k: v for k, v in values.items() if v is not None}
     sites = []
     for key in sorted(values, key=lambda k: (len(k), k)):
